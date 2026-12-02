@@ -1,0 +1,1 @@
+-- Vazia: aplicada por engano antes de tabelas_iniciais; fica para o histórico bater com o banco.

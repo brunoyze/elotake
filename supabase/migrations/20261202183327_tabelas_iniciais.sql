@@ -1,8 +1,8 @@
 -- Elotake: contas, estilos, projetos, versões e consumo de minutos.
 --
--- Quem escreve é só a API (chave secreta, que ignora o RLS). Pelo navegador, cada
--- pessoa só consegue ler o que é dela; nada é gravado direto do cliente, para que
--- ninguém altere status, máquina de edição ou consumo.
+-- A API grava com a sessão de quem está logado (ou com a chave secreta, quando
+-- configurada); o RLS deixa cada pessoa ler e gravar só o que é dela. O consumo de
+-- minutos é gravado só pelo gatilho de versoes, nunca direto.
 
 -- ---- usuários --------------------------------------------------------------
 
@@ -14,7 +14,7 @@ create table public.usuarios (
   criado_em timestamptz not null default now()
 );
 
--- Cria a linha de usuarios no primeiro login (link mágico ou Google).
+-- Cria a linha de usuarios quando a conta é criada.
 create function public.criar_usuario()
 returns trigger
 language plpgsql
@@ -104,6 +104,27 @@ create table public.consumo (
 
 create index consumo_user_id_criado_em on public.consumo (user_id, criado_em);
 
+-- Conta os minutos quando uma versão fica pronta.
+create function public.registrar_consumo()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status = 'pronto' and coalesce(new.duracao_original, 0) > 0 then
+    insert into public.consumo (user_id, projeto_id, versao, minutos)
+    values (new.user_id, new.projeto_id, new.versao, round((new.duracao_original / 60.0)::numeric, 2))
+    on conflict (projeto_id, versao) do nothing;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger ao_terminar_versao
+  after insert or update of status on public.versoes
+  for each row execute function public.registrar_consumo();
+
 create view public.consumo_mensal
 with (security_invoker = true)
 as
@@ -125,26 +146,24 @@ alter table public.consumo enable row level security;
 create policy "cada pessoa lê a própria conta" on public.usuarios
   for select to authenticated using ((select auth.uid()) = id);
 
-create policy "cada pessoa lê os próprios estilos" on public.estilos
-  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "cada pessoa cuida dos próprios estilos" on public.estilos
+  for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-create policy "cada pessoa lê os próprios projetos" on public.projetos
-  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "cada pessoa cuida dos próprios projetos" on public.projetos
+  for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
-create policy "cada pessoa lê as próprias versões" on public.versoes
-  for select to authenticated using ((select auth.uid()) = user_id);
+create policy "cada pessoa cuida das próprias versões" on public.versoes
+  for all to authenticated
+  using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 
 create policy "cada pessoa lê o próprio consumo" on public.consumo
   for select to authenticated using ((select auth.uid()) = user_id);
 
--- Colunas internas dos projetos não saem pela API pública.
-revoke select on public.projetos from anon, authenticated;
-grant select (id, user_id, nome, profile_id, brief, status, progresso, erro, plano,
-              duracao_original, versao, criado_em)
-  on public.projetos to authenticated;
-
-revoke all on public.usuarios, public.estilos, public.versoes, public.consumo,
+revoke all on public.usuarios, public.estilos, public.projetos, public.versoes, public.consumo,
               public.consumo_mensal from anon;
-revoke insert, update, delete, truncate on public.usuarios, public.estilos, public.projetos,
-              public.versoes, public.consumo from authenticated;
-revoke execute on function public.criar_usuario() from public, anon, authenticated;
+-- Plano e consumo só mudam pelo servidor (cobrança) ou pelo gatilho.
+revoke insert, update, delete, truncate on public.usuarios, public.consumo from authenticated;
+revoke execute on function public.criar_usuario(), public.registrar_consumo()
+  from public, anon, authenticated;

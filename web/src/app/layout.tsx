@@ -26,14 +26,19 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               </span>
               elotake
             </Link>
-            {user && (
+            {user ? (
               <div className="flex items-center gap-1 text-sm text-muted">
-                <Link href="/estilo" className="rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg">
+                <Link href="/estilo" className="hidden rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg sm:inline-flex">
                   Meu estilo
                 </Link>
                 <Link href="/projetos" className="rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg">
                   Projetos
                 </Link>
+                {loggedIn && (
+                  <Link href="/conta" className="hidden rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg sm:inline-flex">
+                    Conta
+                  </Link>
+                )}
                 <Link
                   href="/novo"
                   className="ml-2 rounded-md bg-rec px-3 py-1.5 font-medium text-white hover:brightness-110"
@@ -41,16 +46,27 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                   Novo vídeo
                 </Link>
                 {loggedIn && (
-                  <form action="/api/sair" method="post" className="ml-2">
-                    <button
-                      type="submit"
-                      title={user.email}
-                      className="rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg"
-                    >
+                  <form action="/api/sair" method="post">
+                    <button type="submit" title={user.email} className="rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg">
                       Sair
                     </button>
                   </form>
                 )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-1 text-sm text-muted">
+                <Link href="/#precos" className="rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg">
+                  Preços
+                </Link>
+                <Link href="/entrar" className="rounded-md px-3 py-1.5 hover:bg-panel hover:text-fg">
+                  Entrar
+                </Link>
+                <Link
+                  href="/cadastro"
+                  className="ml-2 rounded-md bg-rec px-3 py-1.5 font-medium text-white hover:brightness-110"
+                >
+                  Criar conta
+                </Link>
               </div>
             )}
           </nav>
