@@ -27,9 +27,9 @@ export default function Home() {
             <span className="h-1.5 w-1.5 rounded-full bg-rec" /> editor de vídeo com IA
           </p>
           <h1 className="text-5xl font-semibold leading-[1.05] tracking-tight md:text-6xl">
-            Você grava.
+            Enquanto você grava,
             <br />
-            <span className="text-rec">A Elotake edita.</span>
+            <span className="text-rec">a Elotake edita.</span>
           </h1>
           <p className="max-w-lg text-lg text-muted">
             Resultado de editor profissional, no seu estilo, sem abrir uma linha do tempo. Para quem

@@ -8,7 +8,7 @@ const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Elotake",
-  description: "Você grava. A Elotake edita.",
+  description: "Enquanto você grava, a Elotake edita.",
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
