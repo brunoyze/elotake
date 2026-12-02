@@ -2,6 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import { supabaseEnabled, supabasePublishableKey, supabaseUrl } from "@/lib/supabase/config";
 
+// Páginas abertas para quem não está logado (site, preços e telas de acesso).
+const PUBLIC_PAGES = new Set(["/", "/entrar", "/cadastro", "/esqueci-senha"]);
+
 // Renova a sessão de login a cada requisição e manda para /entrar quem não está logado.
 export async function middleware(request: NextRequest) {
   if (!supabaseEnabled()) return NextResponse.next();
@@ -22,7 +25,7 @@ export async function middleware(request: NextRequest) {
   if (data?.claims?.sub) return response;
 
   const { pathname } = request.nextUrl;
-  if (pathname === "/entrar" || pathname.startsWith("/auth/")) return response;
+  if (PUBLIC_PAGES.has(pathname) || pathname.startsWith("/auth/")) return response;
   if (pathname.startsWith("/api/")) {
     return NextResponse.json({ detail: "faça login para continuar" }, { status: 401 });
   }

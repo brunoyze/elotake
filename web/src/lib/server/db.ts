@@ -1,15 +1,15 @@
 // Banco de dados: estilos, projetos, versões e consumo, sempre por pessoa.
 //
-// - Com Supabase: Postgres (supabase/migrations). A API usa a chave secreta e filtra
-//   por user_id em toda consulta; o RLS garante que, pelo navegador, cada pessoa só
-//   leia o que é dela.
+// - Com Supabase: Postgres (supabase/migrations). A API grava com a sessão de quem
+//   está logado (ou com a chave secreta, se configurada) e filtra por user_id em toda
+//   consulta; o RLS garante que cada pessoa só leia e grave o que é dela.
 // - Sem Supabase (desenvolvimento local): JSON no armazenamento, como no MVP.
 //
 //   users/<user>/profiles/<slug>.json
 //   users/<user>/projects/<id>.json
 
 import { supabaseEnabled } from "@/lib/supabase/config";
-import { adminClient } from "@/lib/supabase/server";
+import { adminClient, sessionClient } from "@/lib/supabase/server";
 import type { Project, StyleProfile } from "@/lib/types";
 import type { JobHandle } from "./runner";
 import { storage } from "./storage";
@@ -30,7 +30,7 @@ export interface Db {
   deleteProject(p: StoredProject): Promise<void>;
   /** Registra o início de uma versão (a primeira edição ou um "refazer"). */
   startVersion(p: StoredProject): Promise<void>;
-  /** Fecha a versão e, se ficou pronta, conta os minutos editados. */
+  /** Fecha a versão (se ficou pronta, o banco conta os minutos editados). */
   finishVersion(p: StoredProject): Promise<void>;
 }
 
@@ -53,50 +53,58 @@ function check<T>({ data, error }: { data: T; error: { message: string } | null 
 }
 
 class SupabaseDb implements Db {
-  private get sb() {
-    return adminClient();
+  private async sb() {
+    const hasSecret = Boolean(process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY);
+    return hasSecret ? adminClient() : sessionClient();
   }
 
   async getProfile(userId: string, slug: string) {
+    const sb = await this.sb();
     const row = check(
-      await this.sb.from("estilos").select("dados").eq("user_id", userId).eq("slug", slug).maybeSingle(),
+      await sb.from("estilos").select("dados").eq("user_id", userId).eq("slug", slug).maybeSingle(),
     );
     return (row?.dados as StyleProfile | undefined) ?? null;
   }
 
   async saveProfile(userId: string, slug: string, profile: StyleProfile) {
+    const sb = await this.sb();
     check(
-      await this.sb
+      await sb
         .from("estilos")
         .upsert({ user_id: userId, slug, dados: profile, atualizado_em: new Date().toISOString() }),
     );
   }
 
   async getProject(userId: string, id: string) {
+    const sb = await this.sb();
     const row = check(
-      await this.sb.from("projetos").select("*").eq("user_id", userId).eq("id", id).maybeSingle(),
+      await sb.from("projetos").select("*").eq("user_id", userId).eq("id", id).maybeSingle(),
     );
     return row ? fromRow(row as ProjectRow) : null;
   }
 
   async listProjects(userId: string) {
+    const sb = await this.sb();
     const rows = check(
-      await this.sb.from("projetos").select("*").eq("user_id", userId).order("criado_em", { ascending: false }),
+      await sb.from("projetos").select("*").eq("user_id", userId).order("criado_em", { ascending: false }),
     );
     return (rows as ProjectRow[]).map(fromRow);
   }
 
   async saveProject(p: StoredProject) {
-    check(await this.sb.from("projetos").upsert(toRow(p)));
+    const sb = await this.sb();
+    check(await sb.from("projetos").upsert(toRow(p)));
   }
 
   async deleteProject(p: StoredProject) {
-    check(await this.sb.from("projetos").delete().eq("user_id", p.user_id).eq("id", p.id));
+    const sb = await this.sb();
+    check(await sb.from("projetos").delete().eq("user_id", p.user_id).eq("id", p.id));
   }
 
   async startVersion(p: StoredProject) {
+    const sb = await this.sb();
     check(
-      await this.sb.from("versoes").upsert({
+      await sb.from("versoes").upsert({
         projeto_id: p.id,
         versao: p.versao,
         user_id: p.user_id,
@@ -113,8 +121,9 @@ class SupabaseDb implements Db {
   }
 
   async finishVersion(p: StoredProject) {
+    const sb = await this.sb();
     check(
-      await this.sb
+      await sb
         .from("versoes")
         .update({
           status: p.status,
@@ -126,19 +135,6 @@ class SupabaseDb implements Db {
         .eq("projeto_id", p.id)
         .eq("versao", p.versao),
     );
-    if (p.status === "pronto" && p.duracao_original) {
-      check(
-        await this.sb.from("consumo").upsert(
-          {
-            user_id: p.user_id,
-            projeto_id: p.id,
-            versao: p.versao,
-            minutos: Math.round((p.duracao_original / 60) * 100) / 100,
-          },
-          { onConflict: "projeto_id,versao", ignoreDuplicates: true },
-        ),
-      );
-    }
   }
 }
 

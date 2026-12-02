@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Pricing } from "@/components/Pricing";
+import { currentUser, LOCAL_USER } from "@/lib/server/auth";
 
 const STEPS = [
   {
@@ -18,7 +20,9 @@ const STEPS = [
   },
 ];
 
-export default function Home() {
+export default async function Home() {
+  const user = await currentUser();
+  const loggedIn = user !== null && user.id !== LOCAL_USER.id;
   return (
     <div className="space-y-20">
       <section className="grid items-center gap-10 pt-6 md:grid-cols-[1.2fr_1fr]">
@@ -36,11 +40,11 @@ export default function Home() {
             cria conteúdo, vende com vídeo ou simplesmente não tem tempo de editar.
           </p>
           <div className="flex flex-wrap gap-3">
-            <Link href="/estilo" className="rounded-lg bg-rec px-5 py-3 font-medium text-white hover:brightness-110">
-              Configurar meu estilo
+            <Link href={user ? "/estilo" : "/cadastro"} className="rounded-lg bg-rec px-5 py-3 font-medium text-white hover:brightness-110">
+              {user ? "Configurar meu estilo" : "Criar conta grátis"}
             </Link>
-            <Link href="/novo" className="rounded-lg border border-line bg-panel px-5 py-3 font-medium hover:bg-panel-2">
-              Editar um vídeo agora
+            <Link href={user ? "/novo" : "#precos"} className="rounded-lg border border-line bg-panel px-5 py-3 font-medium hover:bg-panel-2">
+              {user ? "Editar um vídeo agora" : "Ver planos"}
             </Link>
           </div>
         </div>
@@ -67,6 +71,17 @@ export default function Home() {
             <p className="mt-2 text-sm leading-relaxed text-muted">{s.text}</p>
           </div>
         ))}
+      </section>
+
+      <section id="precos" className="scroll-mt-20 space-y-8">
+        <div className="text-center">
+          <h2 className="text-3xl font-semibold tracking-tight md:text-4xl">Planos</h2>
+          <p className="mt-2 text-muted">Pague pelos minutos de vídeo bruto que você edita. Cancele quando quiser.</p>
+        </div>
+        <Pricing ctaHref={loggedIn ? "/conta" : "/cadastro"} />
+        <p className="text-center text-sm text-muted">
+          Passou do limite? Compre minutos avulsos sem trocar de plano.
+        </p>
       </section>
     </div>
   );
